@@ -174,6 +174,36 @@ public class SecurityConfig {
                                 "/api/v1/users"
                         ).hasRole("ADMIN")
 
+                                // Patient registration
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/patients"
+                                ).hasAnyRole(
+                                        "ADMIN",
+                                        "RECEPTIONIST"
+                                )
+
+// Patient retrieval and searching
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/patients",
+                                        "/api/v1/patients/**"
+                                ).hasAnyRole(
+                                        "ADMIN",
+                                        "RECEPTIONIST",
+                                        "DOCTOR",
+                                        "NURSE"
+                                )
+
+// Patient information update
+                                .requestMatchers(
+                                        HttpMethod.PUT,
+                                        "/api/v1/patients/**"
+                                ).hasAnyRole(
+                                        "ADMIN",
+                                        "RECEPTIONIST"
+                                )
+
                         .anyRequest().denyAll()
                 )
 
