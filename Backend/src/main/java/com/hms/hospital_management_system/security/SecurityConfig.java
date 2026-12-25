@@ -11,7 +11,6 @@ import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.ProviderManager;
 import org.springframework.security.authentication.dao.DaoAuthenticationProvider;
 
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -41,10 +40,19 @@ import java.util.Base64;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    // ==================================================
+    // PASSWORD ENCRYPTION
+    // ==================================================
+
     @Bean
     public PasswordEncoder passwordEncoder() {
+
         return new BCryptPasswordEncoder(12);
     }
+
+    // ==================================================
+    // AUTHENTICATION MANAGER
+    // ==================================================
 
     @Bean
     public AuthenticationManager authenticationManager(
@@ -53,24 +61,26 @@ public class SecurityConfig {
     ) {
 
         DaoAuthenticationProvider provider =
-                new DaoAuthenticationProvider(
-                        userDetailsService
-                );
+                new DaoAuthenticationProvider(userDetailsService);
 
         provider.setPasswordEncoder(passwordEncoder);
 
         return new ProviderManager(provider);
     }
 
+    // ==================================================
+    // JWT SECRET KEY
+    // ==================================================
+
     @Bean
     public SecretKey jwtSecretKey(
             @Value("${hms.jwt.secret}") String secret
     ) {
 
-        byte[] keyBytes =
-                Base64.getDecoder().decode(secret);
+        byte[] keyBytes = Base64.getDecoder().decode(secret);
 
         if (keyBytes.length < 32) {
+
             throw new IllegalArgumentException(
                     "JWT secret must contain at least 32 bytes."
             );
@@ -82,6 +92,10 @@ public class SecurityConfig {
         );
     }
 
+    // ==================================================
+    // JWT ENCODER
+    // ==================================================
+
     @Bean
     public JwtEncoder jwtEncoder(SecretKey secretKey) {
 
@@ -90,6 +104,10 @@ public class SecurityConfig {
                 .algorithm(MacAlgorithm.HS256)
                 .build();
     }
+
+    // ==================================================
+    // JWT DECODER
+    // ==================================================
 
     @Bean
     public JwtDecoder jwtDecoder(SecretKey secretKey) {
@@ -107,6 +125,10 @@ public class SecurityConfig {
 
         return decoder;
     }
+
+    // ==================================================
+    // JWT ROLE CONVERSION
+    // ==================================================
 
     @Bean
     public JwtAuthenticationConverter jwtAuthenticationConverter() {
@@ -127,6 +149,10 @@ public class SecurityConfig {
         return converter;
     }
 
+    // ==================================================
+    // SECURITY FILTER CHAIN
+    // ==================================================
+
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
@@ -134,6 +160,7 @@ public class SecurityConfig {
     ) throws Exception {
 
         http
+
                 .csrf(AbstractHttpConfigurer::disable)
 
                 .formLogin(AbstractHttpConfigurer::disable)
@@ -150,14 +177,26 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
+                        // ==================================
+                        // ERROR DISPATCH
+                        // ==================================
+
                         .dispatcherTypeMatchers(
                                 DispatcherType.ERROR
                         ).permitAll()
+
+                        // ==================================
+                        // APPLICATION HEALTH
+                        // ==================================
 
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/actuator/health"
                         ).permitAll()
+
+                        // ==================================
+                        // AUTHENTICATION
+                        // ==================================
 
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -169,40 +208,318 @@ public class SecurityConfig {
                                 "/api/v1/auth/me"
                         ).authenticated()
 
+                        // ==================================
+                        // USER MANAGEMENT
+                        // ==================================
+
                         .requestMatchers(
-                                "/api/v1/users/**",
-                                "/api/v1/users"
+                                "/api/v1/users",
+                                "/api/v1/users/**"
                         ).hasRole("ADMIN")
 
-                                // Patient registration
+                        // ==================================
+                        // PATIENT MANAGEMENT
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/patients"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/patients",
+                                "/api/v1/patients/**"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST",
+                                "DOCTOR",
+                                "NURSE"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/patients/**"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST"
+                        )
+
+                        // ==================================
+                        // DEPARTMENT AND DOCTOR MANAGEMENT
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/departments",
+                                "/api/v1/doctors"
+                        ).hasRole("ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/departments",
+                                "/api/v1/departments/**",
+                                "/api/v1/doctors",
+                                "/api/v1/doctors/**"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST",
+                                "DOCTOR",
+                                "NURSE"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/departments/**",
+                                "/api/v1/doctors/**"
+                        ).hasRole("ADMIN")
+
+                        // ==================================
+                        // APPOINTMENT MANAGEMENT
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/appointments"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/appointments",
+                                "/api/v1/appointments/**"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST",
+                                "DOCTOR"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/v1/appointments/*/reschedule"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/appointments/*/cancel"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/appointments/*/complete"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "DOCTOR"
+                        )
+
+                        // ==================================
+                        // ELECTRONIC MEDICAL RECORDS
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/medical-records"
+                        ).hasRole("DOCTOR")
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/medical-records",
+                                "/api/v1/medical-records/**"
+                        ).hasRole("DOCTOR")
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/medical-records/*/addendum"
+                        ).hasRole("DOCTOR")
+
+                        // ==================================
+                        // WARD MANAGEMENT - NEW
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/wards"
+                        ).hasRole("ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/wards"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST",
+                                "DOCTOR",
+                                "NURSE"
+                        )
+
+                        // ==================================
+                        // BED MANAGEMENT - NEW
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/beds"
+                        ).hasRole("ADMIN")
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/beds"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST",
+                                "DOCTOR",
+                                "NURSE"
+                        )
+
+                        // ==================================
+                        // PATIENT ADMISSION - NEW
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/v1/admissions"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/v1/admissions",
+                                "/api/v1/admissions/*"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST",
+                                "DOCTOR"
+                        )
+
+                        // ==================================
+                        // PATIENT BED TRANSFER - NEW
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/admissions/*/transfer"
+                        ).hasAnyRole(
+                                "ADMIN",
+                                "RECEPTIONIST"
+                        )
+
+                        // ==================================
+                        // PATIENT DISCHARGE - NEW
+                        // ==================================
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/v1/admissions/*/discharge"
+                        ).hasRole("DOCTOR")
+
+
+                                // ==========================================
+// LABORATORY MANAGEMENT
+// ==========================================
+
                                 .requestMatchers(
                                         HttpMethod.POST,
-                                        "/api/v1/patients"
-                                ).hasAnyRole(
-                                        "ADMIN",
-                                        "RECEPTIONIST"
-                                )
+                                        "/api/v1/lab-tests"
+                                ).hasRole("ADMIN")
 
-// Patient retrieval and searching
                                 .requestMatchers(
                                         HttpMethod.GET,
-                                        "/api/v1/patients",
-                                        "/api/v1/patients/**"
+                                        "/api/v1/lab-tests"
                                 ).hasAnyRole(
                                         "ADMIN",
-                                        "RECEPTIONIST",
                                         "DOCTOR",
-                                        "NURSE"
+                                        "LAB_STAFF"
                                 )
 
-// Patient information update
                                 .requestMatchers(
-                                        HttpMethod.PUT,
-                                        "/api/v1/patients/**"
+                                        HttpMethod.POST,
+                                        "/api/v1/lab-orders"
+                                ).hasRole("DOCTOR")
+
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/lab-orders",
+                                        "/api/v1/lab-orders/*"
+                                ).hasAnyRole(
+                                        "DOCTOR",
+                                        "LAB_STAFF"
+                                )
+
+                                .requestMatchers(
+                                        HttpMethod.PATCH,
+                                        "/api/v1/lab-orders/*/collect",
+                                        "/api/v1/lab-orders/*/complete"
+                                ).hasRole("LAB_STAFF")
+
+                                .requestMatchers(
+                                        HttpMethod.PATCH,
+                                        "/api/v1/lab-orders/*/cancel"
+                                ).hasRole("DOCTOR")
+
+                                // ==========================================
+// PHARMACY MANAGEMENT
+// ==========================================
+
+// Create medicine catalog
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/medicines"
+                                ).hasRole("ADMIN")
+
+// View medicine inventory
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/medicines",
+                                        "/api/v1/medicines/*"
                                 ).hasAnyRole(
                                         "ADMIN",
-                                        "RECEPTIONIST"
+                                        "DOCTOR",
+                                        "PHARMACIST"
                                 )
+
+// Restock medicine
+                                .requestMatchers(
+                                        HttpMethod.PATCH,
+                                        "/api/v1/medicines/*/restock"
+                                ).hasAnyRole(
+                                        "ADMIN",
+                                        "PHARMACIST"
+                                )
+
+// Retrieve prescription information
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/pharmacy/prescriptions/*"
+                                ).hasRole("PHARMACIST")
+
+// Dispense prescribed medicine
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/v1/medicines/*/dispense"
+                                ).hasRole("PHARMACIST")
+
+// View stock transaction history
+                                .requestMatchers(
+                                        HttpMethod.GET,
+                                        "/api/v1/medicines/*/history"
+                                ).hasRole("PHARMACIST")
+
+
+                        // ==================================
+                        // DENY ALL UNDEFINED ENDPOINTS
+                        // ==================================
 
                         .anyRequest().denyAll()
                 )
